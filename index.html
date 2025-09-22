@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EscControl - Система контроля эскалаторов</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --secondary-color: #64748b;
+            --success-color: #10b981;
+            --warning-color: #f59e0b;
+            --danger-color: #ef4444;
+            --info-color: #06b6d4;
+            
+            /* Light theme */
+            --bg-primary: #ffffff;
+            --bg-secondary: #f8fafc;
+            --bg-tertiary: #f1f5f9;
+            --text-primary: #1e293b;
+            --text-secondary: #64748b;
+            --border-color: #e2e8f0;
+            --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+
+        [data-theme="dark"] {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --border-color: #475569;
+            --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background-color: var(--bg-secondary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 1rem;
+        }
+
+        /* Header */
+        .header {
+            background-color: var(--bg-primary);
+            border-bottom: 1px solid var(--border-color);
+            box-shadow: var(--shadow);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 0;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+
+        .nav {
+            display: flex;
+            gap: 2rem;
+        }
+
+        .nav-link {
+            color: var(--text-secondary);
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .nav-link:hover, .nav-link.active {
+            color: var(--primary-color);
+            background-color: var(--bg-tertiary);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .theme-toggle {
+            background: none;
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+            cursor: pointer;
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+
+        .theme-toggle:hover {
+            background-color: var(--bg-tertiary);
+        }
+
+        /* Main Content */
+        .main {
+            padding: 2rem 0;
+        }
+
+        .page {
+            display: none;
+        }
+
+        .page.active {
+            display: block;
+        }
+
+        /* Cards */
+        .card {
+            background-color: var(--bg-primary);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+            margin-bottom: 1.5rem;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        /* Metro Map Container */
+        .metro-map-container {
+            position: relative;
+            background: var(--bg-primary);
+            border-radius: 0.75rem;
+            height: 70vh;
+            min-height: 500px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+        }
+
+        #svg-container {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+
+        #svg-container:active {
+            cursor: grabbing;
+        }
+
+        /* Map Controls */
+        .map-controls {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            z-index: 10;
+        }
+
+        .map-controls button {
+            width: 40px;
+            height: 40px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-primary);
+            border-radius: 0.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            transition: all 0.2s;
+        }
+
+        .map-controls button:hover {
+            background: var(--bg-tertiary);
+            transform: scale(1.1);
+        }
+
+        /* Station Info Panel */
+        .station-info-panel {
+            position: absolute;
+            bottom: 1rem;
+            left: 1rem;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            padding: 1rem;
+            max-width: 300px;
+            box-shadow: var(--shadow-lg);
+            z-index: 10;
+        }
+
+        .station-info-panel h3 {
+            margin-bottom: 0.5rem;
+            color: var(--text-primary);
+        }
+
+        .station-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-value {
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        /* Station highlighting */
+        .station-highlight {
+            stroke: #ffeb3b !important;
+            stroke-width: 3px !important;
+            filter: drop-shadow(0 0 8px rgba(255, 235, 59, 0.7));
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+
+        /* Loading state */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+        }
+
+        .loading-spinner {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--border-color);
+            border-top: 2px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 0.5rem;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Mobile styles */
+        @media (max-width: 768px) {
+            .metro-map-container {
+                height: 60vh;
+                min-height: 400px;
+            }
+
+            .station-info-panel {
+                max-width: calc(100% - 2rem);
+                bottom: 0.5rem;
+                left: 0.5rem;
+            }
+
+            .map-controls {
+                top: 0.5rem;
+                right: 0.5rem;
+            }
+
+            .map-controls button {
+                width: 36px;
+                height: 36px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">
+                    🚇 EscControl
+                </div>
+                <nav class="nav">
+                    <a href="#" class="nav-link active" data-page="dashboard">Дашборд</a>
+                    <a href="#" class="nav-link" data-page="map">Карта метро</a>
+                    <a href="#" class="nav-link" data-page="stations">Станции</a>
+                    <a href="#" class="nav-link" data-page="incidents">Инциденты</a>
+                    <a href="#" class="nav-link" data-page="analytics">Аналитика</a>
+                </nav>
+                <div class="header-actions">
+                    <button class="theme-toggle" id="theme-toggle">
+                        🌙
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="container">
+            <!-- Dashboard Page -->
+            <div class="page active" id="dashboard">
+                <h1 style="margin-bottom: 2rem;">Дашборд системы контроля</h1>
+                <!-- Содержимое дашборда -->
+            </div>
+
+            <!-- Metro Map Page -->
+            <div class="page" id="map">
+                <h1 style="margin-bottom: 2rem;">Карта метро</h1>
+                
+                <div class="card">
+                    <div class="metro-map-container">
+                        <div id="svg-container">
+                            <div class="loading">
+                                <div class="loading-spinner"></div>
+                                Загрузка карты метро...
+                            </div>
+                        </div>
+                        
+                        <!-- Элементы управления картой -->
+                        <div class="map-controls">
+                            <button onclick="zoomIn()" title="Увеличить">🔍+</button>
+                            <button onclick="zoomOut()" title="Уменьшить">🔍-</button>
+                            <button onclick="resetView()" title="Сбросить вид">⟲</button>
+                            <button onclick="toggleHeatmap()" title="Тепловая карта">🌡️</button>
+                        </div>
+                        
+                        <!-- Панель информации о станции -->
+                        <div class="station-info-panel" id="station-info" style="display: none;">
+                            <h3 id="station-name">Название станции</h3>
+                            <div id="station-line">Линия: </div>
+                            <div class="station-stats">
+                                <div class="stat-item">
+                                    <span class="stat-value" id="stat-escalators">0</span>
+                                    <span class="stat-label">Эскалаторов</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-value" id="stat-incidents">0</span>
+                                    <span class="stat-label">Инцидентов</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-value" id="stat-availability">0%</span>
+                                    <span class="stat-label">Доступность</span>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-value" id="stat-last-update">-</span>
+                                    <span class="stat-label">Обновлено</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Остальные страницы -->
+            <div class="page" id="stations">
+                <h1 style="margin-bottom: 2rem;">Управление станциями</h1>
+                <!-- Содержимое страницы станций -->
+            </div>
+
+            <div class="page" id="incidents">
+                <h1 style="margin-bottom: 2rem;">Управление инцидентами</h1>
+                <!-- Содержимое страницы инцидентов -->
+            </div>
+
+            <div class="page" id="analytics">
+                <h1 style="margin-bottom: 2rem;">Аналитика и отчеты</h1>
+                <!-- Содержимое страницы аналитики -->
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Theme toggle functionality
+        const themeToggle = document.getElementById('theme-toggle');
+        const body = document.body;
+        
+        const currentTheme = localStorage.getItem('theme') || 'light';
+        body.setAttribute('data-theme', currentTheme);
+        themeToggle.textContent = currentTheme === 'dark' ? '☀️' : '🌙';
+
+        themeToggle.addEventListener('click', () => {
+            const isCurrentlyDark = body.getAttribute('data-theme') === 'dark';
+            const newTheme = isCurrentlyDark ? 'light' : 'dark';
+            
+            body.setAttribute('data-theme', newTheme);
+            themeToggle.textContent = newTheme === 'dark' ? '☀️' : '🌙';
+            localStorage.setItem('theme', newTheme);
+        });
+
+        // Navigation functionality
+        document.querySelectorAll('.nav-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                
+                // Remove active class from all links
+                document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+                
+                // Add active class to clicked link
+                link.classList.add('active');
+                
+                // Show corresponding page
+                const targetPage = link.getAttribute('data-page');
+                document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+                document.getElementById(targetPage).classList.add('active');
+                
+                // Load metro map if needed
+                if (targetPage === 'map') {
+                    loadMetroMap();
+                }
+            });
+        });
+
+        // Metro Map functionality
+        let currentScale = 1;
+        let currentTranslate = { x: 0, y: 0 };
+        let isDragging = false;
+        let startPos = { x: 0, y: 0 };
+        let showHeatmap = false;
+        let svgElement = null;
+        let stationData = {};
+
+        // Загрузка SVG карты
+        async function loadMetroMap() {
+            const container = document.getElementById('svg-container');
+            
+            try {
+                // Загрузка SVG файла
+                const response = await fetch('map.svg');
+                const svgText = await response.text();
+                
+                // Вставка SVG в контейнер
+                container.innerHTML = svgText;
+                svgElement = container.querySelector('svg');
+                
+                if (!svgElement) {
+                    throw new Error('SVG не найден в файле');
+                }
+                
+                // Настройка стилей SVG
+                svgElement.style.width = '100%';
+                svgElement.style.height = '100%';
+                svgElement.style.cursor = 'grab';
+                
+                // Инициализация интерактивности
+                setupSVGInteractivity();
+                
+                // Загрузка данных о станциях
+                await loadStationData();
+                
+            } catch (error) {
+                console.error('Ошибка загрузки карты:', error);
+                container.innerHTML = `
+                    <div class="loading" style="color: var(--danger-color);">
+                        ❌ Ошибка загрузки карты метро
+                        <br><small>Файл map.svg не найден или поврежден</small>
+                    </div>
+                `;
+            }
+        }
+
+        // Загрузка данных о станциях (заглушка для API)
+        async function loadStationData() {
+            // В реальном приложении здесь будет запрос к API
+            // Сейчас используем демо-данные
+            stationData = {
+                's1_akademgorodok': {
+                    name: 'Академгородок',
+                    line: 'Сокольническая',
+                    escalators: 3,
+                    incidents: 0,
+                    availability: 100,
+                    lastUpdate: '2025-09-21 14:30'
+                },
+                's2_teatralnaya': {
+                    name: 'Театральная',
+                    line: 'Замоскворецкая',
+                    escalators: 4,
+                    incidents: 2,
+                    availability: 85,
+                    lastUpdate: '2025-09-21 14:25'
+                },
+                's3_slavyanskiy': {
+                    name: 'Славянский бульвар',
+                    line: 'Арбатско-Покровская',
+                    escalators: 2,
+                    incidents: 1,
+                    availability: 95,
+                    lastUpdate: '2025-09-21 14:20'
+                }
+                // Добавьте данные для других станций по аналогии
+            };
+        }
+
+        // Настройка интерактивности SVG
+        function setupSVGInteractivity() {
+            if (!svgElement) return;
+
+            // Поиск всех станций (элементы с title="station")
+            const stations = Array.from(svgElement.querySelectorAll('*')).filter(element => {
+                const title = element.querySelector('title');
+                return title && title.textContent.trim().toLowerCase() === 'station';
+            });
+
+            // Добавление обработчиков для каждой станции
+            stations.forEach(station => {
+                const stationId = station.id;
+                
+                if (stationId) {
+                    // Добавляем курсор и обработчики событий
+                    station.style.cursor = 'pointer';
+                    station.addEventListener('mouseenter', handleStationHover);
+                    station.addEventListener('mouseleave', handleStationLeave);
+                    station.addEventListener('click', handleStationClick);
+                    
+                    // Добавляем данные-station атрибут для удобства
+                    station.setAttribute('data-station', stationId);
+                }
+            });
+
+            // Настройка перетаскивания карты
+            setupDragAndZoom();
+        }
+
+        // Обработка наведения на станцию
+        function handleStationHover(event) {
+            const stationElement = event.currentTarget;
+            const stationId = stationElement.getAttribute('data-station');
+            
+            if (stationId && stationData[stationId]) {
+                // Подсветка станции
+                stationElement.classList.add('station-highlight');
+                
+                // Показ информации о станции
+                showStationInfo(stationData[stationId]);
+            }
+        }
+
+        // Обработка ухода с станции
+        function handleStationLeave(event) {
+            const stationElement = event.currentTarget;
+            stationElement.classList.remove('station-highlight');
+            
+            // Скрываем панель информации
+            hideStationInfo();
+        }
+
+        // Обработка клика на станцию
+        function handleStationClick(event) {
+            const stationElement = event.currentTarget;
+            const stationId = stationElement.getAttribute('data-station');
+            
+            if (stationId && stationData[stationId]) {
+                // В реальном приложении здесь можно открыть детальную страницу станции
+                console.log('Выбрана станция:', stationData[stationId].name);
+                
+                // Показываем уведомление
+                alert(`Станция: ${stationData[stationId].name}\nЛиния: ${stationData[stationId].line}`);
+            }
+        }
+
+        // Показ информации о станции
+        function showStationInfo(station) {
+            const infoPanel = document.getElementById('station-info');
+            const stationName = document.getElementById('station-name');
+            const stationLine = document.getElementById('station-line');
+            const statEscalators = document.getElementById('stat-escalators');
+            const statIncidents = document.getElementById('stat-incidents');
+            const statAvailability = document.getElementById('stat-availability');
+            const statLastUpdate = document.getElementById('stat-last-update');
+            
+            // Заполнение данных
+            stationName.textContent = station.name;
+            stationLine.textContent = `Линия: ${station.line}`;
+            statEscalators.textContent = station.escalators;
+            statIncidents.textContent = station.incidents;
+            statAvailability.textContent = `${station.availability}%`;
+            statLastUpdate.textContent = formatTime(station.lastUpdate);
+            
+            // Показ панели
+            infoPanel.style.display = 'block';
+        }
+
+        // Скрытие информации о станции
+        function hideStationInfo() {
+            const infoPanel = document.getElementById('station-info');
+            infoPanel.style.display = 'none';
+        }
+
+        // Форматирование времени
+        function formatTime(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleTimeString('ru-RU', { 
+                hour: '2-digit', 
+                minute: '2-digit',
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric'
+            });
+        }
+
+        // Настройка перетаскивания и масштабирования
+        function setupDragAndZoom() {
+            if (!svgElement) return;
+
+            // Перетаскивание
+            svgElement.addEventListener('mousedown', startDrag);
+            svgElement.addEventListener('mousemove', drag);
+            svgElement.addEventListener('mouseup', endDrag);
+            svgElement.addEventListener('mouseleave', endDrag);
+
+            // Сенсорные события для мобильных устройств
+            svgElement.addEventListener('touchstart', handleTouchStart, { passive: false });
+            svgElement.addEventListener('touchmove', handleTouchMove, { passive: false });
+            svgElement.addEventListener('touchend', handleTouchEnd);
+
+            // Масштабирование колесиком мыши
+            svgElement.addEventListener('wheel', handleWheel, { passive: false });
+        }
+
+        // Функции для перетаскивания
+        function startDrag(event) {
+            isDragging = true;
+            startPos = {
+                x: event.clientX - currentTranslate.x,
+                y: event.clientY - currentTranslate.y
+            };
+            svgElement.style.cursor = 'grabbing';
+        }
+
+        function drag(event) {
+            if (!isDragging) return;
+            
+            currentTranslate.x = event.clientX - startPos.x;
+            currentTranslate.y = event.clientY - startPos.y;
+            updateTransform();
+        }
+
+        function endDrag() {
+            isDragging = false;
+            if (svgElement) {
+                svgElement.style.cursor = 'grab';
+            }
+        }
+
+        // Сенсорные события
+        function handleTouchStart(event) {
+            if (event.touches.length === 1) {
+                startDrag({
+                    clientX: event.touches[0].clientX,
+                    clientY: event.touches[0].clientY
+                });
+            }
+        }
+
+        function handleTouchMove(event) {
+            if (event.touches.length === 1 && isDragging) {
+                drag({
+                    clientX: event.touches[0].clientX,
+                    clientY: event.touches[0].clientY
+                });
+            }
+            event.preventDefault();
+        }
+
+        function handleTouchEnd() {
+            endDrag();
+        }
+
+        // Масштабирование колесиком
+        function handleWheel(event) {
+            event.preventDefault();
+            const delta = -Math.sign(event.deltaY);
+            const zoomIntensity = 0.1;
+            
+            currentScale += delta * zoomIntensity;
+            currentScale = Math.max(0.3, Math.min(3, currentScale));
+            updateTransform();
+        }
+
+        // Обновление трансформации SVG
+        function updateTransform() {
+            if (svgElement) {
+                svgElement.style.transform = `translate(${currentTranslate.x}px, ${currentTranslate.y}px) scale(${currentScale})`;
+                svgElement.style.transformOrigin = 'center center';
+            }
+        }
+
+        // Функции управления картой
+        function zoomIn() {
+            currentScale = Math.min(3, currentScale + 0.2);
+            updateTransform();
+        }
+
+        function zoomOut() {
+            currentScale = Math.max(0.3, currentScale - 0.2);
+            updateTransform();
+        }
+
+        function resetView() {
+            currentScale = 1;
+            currentTranslate = { x: 0, y: 0 };
+            updateTransform();
+        }
+
+        function toggleHeatmap() {
+            showHeatmap = !showHeatmap;
+            
+            if (showHeatmap) {
+                applyHeatmap();
+                alert('Тепловая карта включена');
+            } else {
+                removeHeatmap();
+                alert('Тепловая карта выключена');
+            }
+        }
+
+        // Применение тепловой карты (заглушка)
+        function applyHeatmap() {
+            // В реальном приложении здесь будет логика окрашивания станций
+            // по количеству инцидентов
+            console.log('Тепловая карта применена');
+        }
+
+        function removeHeatmap() {
+            console.log('Тепловая карта удалена');
+        }
+
+        // Автозагрузка карты при открытии страницы
+        document.addEventListener('DOMContentLoaded', () => {
+            // Если активна вкладка карты, загружаем карту
+            if (document.getElementById('map').classList.contains('active')) {
+                loadMetroMap();
+            }
+        });
+    </script>
+</body>
+</html>
